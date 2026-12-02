@@ -272,7 +272,9 @@ Writes `CHANGELOG.md`, commits it, creates a signed tag. After it finishes: `git
 ./helm/update-snapshots.sh --check-diff-only --diff-cmd 'delta --paging=never'
 ```
 
-`--diff-cmd` accepts either `--diff-cmd=<cmd>` or `--diff-cmd <cmd args...>` (collects words until the next `--flag`). Default is `diff -u`.
+`--diff-cmd` accepts either `--diff-cmd=<cmd>` or `--diff-cmd <cmd args...>` (collects words until the next `--flag`). Default is `diff -u -B -Z`.
+
+`--check-diff-only` ignores blank-line and trailing-whitespace differences.
 
 ### Variables
 
