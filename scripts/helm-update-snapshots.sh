@@ -20,7 +20,7 @@ SCRIPT_DIR="${SCRIPT_DIR?error}"
 cd "$SCRIPT_DIR"
 
 CHECK_DIFF_ONLY=false
-DIFF_CMD="diff -u"
+DIFF_CMD="diff -u -B -Z"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -67,6 +67,13 @@ while IFS= read -r test_name; do
 done < <(yq '.tests | keys | .[]' "$TESTS_FILE")
 
 overall_ok=true
+
+# Blank lines and trailing whitespace in `helm template` output vary across helm versions,
+# so the check compares copies with both removed. GNU diff 3.12 `-Z` misses runs of
+# trailing whitespace, so sed does the stripping.
+normalize_snapshot() {
+    sed -e 's/[[:space:]]*$//' -e '/^$/d' "$1"
+}
 
 # A test key names its snapshot only; every values file comes from its list. Two keys
 # differing just by the .yaml suffix would overwrite each other, so reject them before
@@ -127,7 +134,7 @@ for test_name in ${TEST_NAMES[@]+"${TEST_NAMES[@]}"}; do
             continue
         fi
 
-        if diff -u "$SNAPSHOT_PATH" "$TMP_OUTPUT" >/dev/null; then
+        if diff <(normalize_snapshot "$SNAPSHOT_PATH") <(normalize_snapshot "$TMP_OUTPUT") >/dev/null; then
             log_success "✔ Snapshot up to date: $SNAPSHOT_PATH"
         else
             log_error "❌ Snapshot out of date: $SNAPSHOT_PATH"
