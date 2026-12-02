@@ -10,18 +10,34 @@ header = """
 # A Tera template to be rendered for each release in the changelog.
 # See https://keats.github.io/tera/docs/#introduction
 body = """
-{%- macro remote_url() -%}<REPO>{%- endmacro -%}
-{%- macro platform_url() -%}<REPO_PLATFORM_URL>{%- endmacro -%}
+{#- URLs come from env vars via get_env, so links render with `--no-exec` too. -#}
+{#- Unset and empty vars both fall through to the next fallback. -#}
+{%- macro server_url() -%}
+  {%- set server = get_env(name="GITHUB_SERVER_URL", default="") -%}
+  {%- if server %}{{ server }}{% else %}https://github.com{% endif -%}
+{%- endmacro -%}
+{#- Full repo URL: FUGIT_REMOTE_BASE_URL, else GitHub Actions' server + repository. -#}
+{%- macro remote_url() -%}
+  {%- set base = get_env(name="FUGIT_REMOTE_BASE_URL", default="") -%}
+  {%- if base %}{{ base }}{% else %}{{ self::server_url() }}/{{ get_env(name="GITHUB_REPOSITORY", default="") }}{% endif -%}
+{%- endmacro -%}
+{#- Host root for user profiles: FUGIT_REMOTE_PLATFORM_URL, else GitHub Actions' server. -#}
+{%- macro platform_url() -%}
+  {%- set platform = get_env(name="FUGIT_REMOTE_PLATFORM_URL", default="") -%}
+  {%- if platform %}{{ platform }}{% else %}{{ self::server_url() }}{% endif -%}
+{%- endmacro -%}
 
 {%- macro print_contributor(username) -%}
   [@{{ username }}]({{ self::platform_url() }}/{{ username }})
 {%- endmacro -%}
 
+{#- `<REPO>` in messages comes from the issue-link commit preprocessor. -#}
 {% macro print_commit(commit) -%}
+    {%- set repo = self::remote_url() -%}
     - {% if commit.scope %}*({{ commit.scope }})* {% endif %}\
         {% if commit.breaking %}[**breaking**] {% endif %}\
-        {{ commit.message | upper_first }} - \
-        ([{{ commit.id | truncate(length=7, end="") }}]({{ self::remote_url() }}/commit/{{ commit.id }}))\
+        {{ commit.message | upper_first | replace(from="<REPO>", to=repo) }} - \
+        ([{{ commit.id | truncate(length=7, end="") }}]({{ repo }}/commit/{{ commit.id }}))\
 {% endmacro -%}
 
 {% if version %}\
@@ -83,16 +99,6 @@ footer = """
 """
 # Remove leading and trailing whitespaces from the changelog's body.
 trim = true
-# An array of regex based postprocessors to modify the changelog.
-postprocessors = [
-  # Replace the placeholders with host-specific URLs supplied by the wrapper.
-  # When FUGIT_REMOTE_* are unset, they default to GitHub Actions' GITHUB_SERVER_URL / GITHUB_REPOSITORY.
-  # https://github.com/orhun/git-cliff/issues/610#issuecomment-3315092166
-  # `<REPO>`              = full repo URL (e.g. https://github.com/owner/repo or https://gitea.example.com/owner/repo)
-  # `<REPO_PLATFORM_URL>` = host root used to link user profiles (e.g. https://github.com or https://gitea.example.com)
-  { pattern = '<REPO_PLATFORM_URL>', replace_command = 'sed "s|<REPO_PLATFORM_URL>|${FUGIT_REMOTE_PLATFORM_URL:-${GITHUB_SERVER_URL:-https://github.com}}|g"' },
-  { pattern = '<REPO>',               replace_command = 'sed "s|<REPO>|${FUGIT_REMOTE_BASE_URL:-${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}}|g"' },
-]
 
 
 [git]
@@ -105,7 +111,7 @@ filter_unconventional = false
 split_commits = false
 # An array of regex based parsers to modify commit messages prior to further processing.
 commit_preprocessors = [
-  # Replace issue numbers with link templates to be updated in `changelog.postprocessors`.
+  # Replace issue numbers with `<REPO>` links, resolved by `print_commit` in `changelog.body`.
   { pattern = '\((\w+\s)?#([0-9]+)\)', replace = "([#${2}](<REPO>/issues/${2}))" },
   # Check spelling of the commit message using https://github.com/crate-ci/typos.
   # If the spelling is incorrect, it will be fixed automatically.
