@@ -28,7 +28,7 @@ fugit ships shared release and helm tooling, pulled into parent repos as a git s
 - Always pin the submodule to a tag in `.gitmodules`. Never track a moving branch like `main`.
 - Never `git checkout` inside the submodule directly to change versions — use `sub-module-sync.sh` so `.gitmodules` stays the source of truth.
 - Files mutated inside `RELEASE_CUSTOM_HOOK` must be `git add`-ed inside the hook, or the released tag will point at the **old** version of those files. See [Hook contract](#hook-contract).
-- `typos` and the `FUGIT_REMOTE_*_URL` env vars must be present anywhere `cliff.toml` is evaluated (local `release.sh` and any CI render). Missing either fails silently — see [Render cliff.toml in CI](#render-clifftoml-in-ci).
+- `typos` must be present anywhere `cliff.toml` is evaluated (local `release.sh` and any CI render). The `FUGIT_REMOTE_*_URL` env vars must be set too, except under `release.sh` (GitHub path) and GitHub Actions, where they have defaults. Missing either fails silently — see [Render cliff.toml in CI](#render-clifftoml-in-ci).
 
 ---
 
@@ -203,8 +203,8 @@ The hook receives no arguments; the version is in the surrounding shell's `$vers
 - `DEFAULT_BRANCH` — `release.sh` warns if you run from another branch.
 - `RELEASE_CUSTOM_HOOK` — function name run before changelog generation. Use it to bump versions in `pyproject.toml`, `package.json`, `Chart.yaml`, etc. See [Hook contract](#hook-contract).
 - `FUGIT_HOST_TYPE` — `github` (default) or `gitea`. Selects the auth path. Only needed for Gitea.
-- `FUGIT_REMOTE_BASE_URL` — full repo URL for changelog commit/PR/compare links. **Required for Gitea**; auto-derived from `GIT_CLIFF__REMOTE__GITHUB__{OWNER,REPO}` for GitHub.
-- `FUGIT_REMOTE_PLATFORM_URL` — host root for contributor profile links. **Required for Gitea**; defaults to `https://github.com` for GitHub.
+- `FUGIT_REMOTE_BASE_URL` — full repo URL for changelog commit/PR/compare links. **Required for Gitea**; auto-derived from `GIT_CLIFF__REMOTE__GITHUB__{OWNER,REPO}` for GitHub. When unset, `cliff.toml` falls back to `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}` (set by GitHub Actions).
+- `FUGIT_REMOTE_PLATFORM_URL` — host root for contributor profile links. **Required for Gitea**; defaults to `https://github.com` for GitHub. When unset, `cliff.toml` falls back to `$GITHUB_SERVER_URL`, then `https://github.com`.
 - `GIT_CLIFF__REMOTE__GITHUB__{OWNER,REPO}` — required on the GitHub path. Used for both API enrichment and URL auto-derivation.
 - `GIT_CLIFF__REMOTE__GITEA__{OWNER,REPO,API_URL}` — required on the Gitea path. `API_URL` mandatory for self-hosted Gitea.
 - `VERSION_TAG_PREFIX_MODE` (default `require`) — `require` (vX.Y.Z), `forbid` (X.Y.Z), or `ignore`. Choose based on downstream toolchain — helm `Chart.yaml` rejects the `v` prefix, OCI/docker tags prefer plain SemVer. See step 2 of [Add release.sh](#add-releasesh).
@@ -307,7 +307,7 @@ You can run `git-cliff` against `fugit/configs/cliff.toml` from a CI workflow to
 **Preconditions:**
 
 - `typos` available on the runner.
-- `FUGIT_REMOTE_BASE_URL` and `FUGIT_REMOTE_PLATFORM_URL` exported to the git-cliff step.
+- `FUGIT_REMOTE_BASE_URL` and `FUGIT_REMOTE_PLATFORM_URL` exported to the git-cliff step, except on GitHub Actions (see step 2).
 
 ### 1. `typos` must be on `$PATH`
 
@@ -315,16 +315,16 @@ You can run `git-cliff` against `fugit/configs/cliff.toml` from a CI workflow to
 
 ```yaml
 - name: Install typos
-  uses: taiki-e/install-action@v2
+  uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a  # v2.90.12
   with:
     tool: typos
 ```
 
 `typos` matches the local-dev requirement `release.sh` already checks for.
 
-### 2. URL env vars must be exported to git-cliff
+### 2. URL env vars outside GitHub Actions
 
-`cliff.toml`'s changelog postprocessors substitute `<REPO>` / `<REPO_PLATFORM_URL>` placeholders with real URLs via shell `sed`. Without the env vars, sed substitutes with empty strings, leaving literal `<REPO>/commit/<sha>` strings throughout the rendered body.
+`cliff.toml`'s changelog postprocessors substitute `<REPO>` / `<REPO_PLATFORM_URL>` placeholders with real URLs via shell `sed`, using `FUGIT_REMOTE_BASE_URL` / `FUGIT_REMOTE_PLATFORM_URL`. When those are unset, they default to `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}` and `${GITHUB_SERVER_URL}`, which GitHub Actions sets on every runner. A GitHub workflow needs no extra env:
 
 ```yaml
 - name: Generate changelog
@@ -334,11 +334,16 @@ You can run `git-cliff` against `fugit/configs/cliff.toml` from a CI workflow to
     args: -vv --latest --strip all --github-repo ${{ github.repository }}
   env:
     OUTPUT: CHANGELOG.latest.md
-    FUGIT_REMOTE_BASE_URL: https://github.com/${{ github.repository }}
-    FUGIT_REMOTE_PLATFORM_URL: https://github.com
 ```
 
-For Gitea paths, set both URLs to your Gitea host.
+Outside GitHub Actions (Gitea/Woodpecker, or a local `git-cliff` run without `release.sh`), export both, pointing at your host. Without them the links are broken (e.g. `https://github.com//commit/<sha>`).
+
+> **Pitfall:** `cliff.toml` in fugit <= v0.3.1 has no fallback: unset vars give host-less links (`/commit/<sha>`). Callers pinned to those tags must export both on GitHub Actions too:
+> ```yaml
+>   env:
+>     FUGIT_REMOTE_BASE_URL: https://github.com/${{ github.repository }}
+>     FUGIT_REMOTE_PLATFORM_URL: https://github.com
+> ```
 
 ### 3. Do NOT pass `--no-exec` to git-cliff
 
@@ -394,7 +399,7 @@ Trigger: `git push origin <tag>` after `release.sh` finishes. Woodpecker picks u
 |---|---|---|
 | `git-cliff` deserializer panic (Gitea path) | `GITEA_TOKEN` not exported; unauthenticated API returns null where sequences expected | `export GITEA_TOKEN=<token>` in your shell |
 | Rendered changelog has version header but empty body | `typos` missing on `$PATH`; commit preprocessor exits non-zero and git-cliff silently drops commits | Install `typos` (locally and in CI) |
-| Rendered changelog contains literal `<REPO>/commit/<sha>` strings | `FUGIT_REMOTE_BASE_URL` / `FUGIT_REMOTE_PLATFORM_URL` not exported to git-cliff | Export both env vars to the git-cliff step |
+| Rendered changelog links have no host (`/commit/<sha>`) or no repo (`https://github.com//commit/<sha>`) | `FUGIT_REMOTE_BASE_URL` / `FUGIT_REMOTE_PLATFORM_URL` not exported, outside GitHub Actions or with fugit <= v0.3.1 | Export both env vars to the git-cliff step |
 | Released tag points at old version of `Chart.yaml` / `pyproject.toml` / etc. that the hook should have bumped | `release_custom_hook` mutated files but didn't `git add` them | Add `git add <file>` inside the hook |
 | `helm-update-snapshots.sh` aborts with `SCRIPT_DIR: error` | Wrapper assigned `SCRIPT_DIR` but did not `export` it | Add `export SCRIPT_DIR` in the wrapper |
 | `helm-update-snapshots.sh` errors: `tests/<key> exists but is not listed` | Auto-inclusion of `helm/tests/<key>` was removed after v0.2.0 | List the file in that test's `tests.yaml` entry (last, to keep the old precedence) or delete it |

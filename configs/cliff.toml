@@ -86,11 +86,12 @@ trim = true
 # An array of regex based postprocessors to modify the changelog.
 postprocessors = [
   # Replace the placeholders with host-specific URLs supplied by the wrapper.
+  # When FUGIT_REMOTE_* are unset, they default to GitHub Actions' GITHUB_SERVER_URL / GITHUB_REPOSITORY.
   # https://github.com/orhun/git-cliff/issues/610#issuecomment-3315092166
   # `<REPO>`              = full repo URL (e.g. https://github.com/owner/repo or https://gitea.example.com/owner/repo)
   # `<REPO_PLATFORM_URL>` = host root used to link user profiles (e.g. https://github.com or https://gitea.example.com)
-  { pattern = '<REPO_PLATFORM_URL>', replace_command = 'sed "s|<REPO_PLATFORM_URL>|${FUGIT_REMOTE_PLATFORM_URL}|g"' },
-  { pattern = '<REPO>',               replace_command = 'sed "s|<REPO>|${FUGIT_REMOTE_BASE_URL}|g"' },
+  { pattern = '<REPO_PLATFORM_URL>', replace_command = 'sed "s|<REPO_PLATFORM_URL>|${FUGIT_REMOTE_PLATFORM_URL:-${GITHUB_SERVER_URL:-https://github.com}}|g"' },
+  { pattern = '<REPO>',               replace_command = 'sed "s|<REPO>|${FUGIT_REMOTE_BASE_URL:-${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}}|g"' },
 ]
 
 
