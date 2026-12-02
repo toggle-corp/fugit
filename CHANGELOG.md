@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.3.2](https://github.com/toggle-corp/fugit/compare/v0.3.1..v0.3.2) - 2026-12-02
+### Changes:
+
+#### 🐛 Bug Fixes
+
+- *(ci)* Render release notes with fugit cliff config ([#5](https://github.com/toggle-corp/fugit/issues/5)) - ([12e13ad](https://github.com/toggle-corp/fugit/commit/12e13ad592888f189ff4252a0b8d2edc0b73449e))
+
+### 🍻 Pull Requests (1)
+- (#5) [Fix(ci): render release notes with fugit cliff config](https://github.com/toggle-corp/fugit/pull/5)
+
+
 ## [v0.3.1](https://github.com/toggle-corp/fugit/compare/v0.3.0..v0.3.1) - 2026-11-17
 ### Changes:
 
@@ -12,7 +23,7 @@
 
 ### :tada: New Contributors (1)
 
-- [@susilnem](https://github.com/susilnem) made their first contribution in [#4](https://github.com/toggle-corp/fugit/pull/4)
+- [@susilnem](https://github.com/susilnem) made their first contribution
 
 ## [v0.3.0](https://github.com/toggle-corp/fugit/compare/v0.2.0..v0.3.0) - 2026-08-16
 ### Changes:
