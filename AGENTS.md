@@ -315,7 +315,7 @@ You can run `git-cliff` against `fugit/configs/cliff.toml` from a CI workflow to
 
 ```yaml
 - name: Install typos
-  uses: taiki-e/install-action@v2
+  uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a  # v2.90.12
   with:
     tool: typos
 ```
