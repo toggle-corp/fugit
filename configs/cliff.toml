@@ -113,9 +113,18 @@ split_commits = false
 commit_preprocessors = [
   # Replace issue numbers with `<REPO>` links, resolved by `print_commit` in `changelog.body`.
   { pattern = '\((\w+\s)?#([0-9]+)\)', replace = "([#${2}](<REPO>/issues/${2}))" },
-  # Check spelling of the commit message using https://github.com/crate-ci/typos.
-  # If the spelling is incorrect, it will be fixed automatically.
-  { pattern = '.*', replace_command = 'typos --write-changes -' },
+  # Fix spelling in the commit message using https://github.com/crate-ci/typos.
+  # typos applies the fixes it is sure of and exits 2 when a typo has several
+  # candidate fixes; that typo is left as is. On any other failure (e.g. typos
+  # not installed) the message is kept unchanged, so the commit is never dropped.
+  { pattern = '.*', replace_command = '''
+msg=$(cat)
+fixed=$(printf '%s' "$msg" | typos --write-changes --format silent -)
+case $? in
+  0 | 2) printf '%s' "$fixed" ;;
+  *) printf '%s' "$msg" ;;
+esac
+''' },
 ]
 # An array of regex based parsers for extracting data from the commit message.
 # Assigns commits to groups.
