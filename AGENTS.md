@@ -28,7 +28,7 @@ fugit ships shared release and helm tooling, pulled into parent repos as a git s
 - Always pin the submodule to a tag in `.gitmodules`. Never track a moving branch like `main`.
 - Never `git checkout` inside the submodule directly to change versions — use `sub-module-sync.sh` so `.gitmodules` stays the source of truth.
 - Files mutated inside `RELEASE_CUSTOM_HOOK` must be `git add`-ed inside the hook, or the released tag will point at the **old** version of those files. See [Hook contract](#hook-contract).
-- `typos` must be present anywhere `cliff.toml` is evaluated (local `release.sh` and any CI render). The `FUGIT_REMOTE_*_URL` env vars must be set too, except under `release.sh` (GitHub path) and GitHub Actions, where they have defaults. Missing either fails silently — see [Render cliff.toml in CI](#render-clifftoml-in-ci).
+- `typos` must be present anywhere `cliff.toml` is evaluated (local `release.sh` and any CI render), unless git-cliff runs with `--no-exec`. The `FUGIT_REMOTE_*_URL` env vars must be set too, except under `release.sh` (GitHub path) and GitHub Actions, where they have defaults. Missing either fails silently — see [Render cliff.toml in CI](#render-clifftoml-in-ci).
 
 ---
 
@@ -304,16 +304,16 @@ Fail PRs that drift from committed snapshots:
 
 ## Render cliff.toml in CI
 
-You can run `git-cliff` against `fugit/configs/cliff.toml` from a CI workflow to render a fresh changelog — e.g. to populate a GitHub Release body on tag push, separate from the `CHANGELOG.md` that `release.sh` committed locally. The config uses two `replace_command` features that require setup on the runner; get any of them wrong and the output looks plausibly correct but is silently broken.
+You can run `git-cliff` against `fugit/configs/cliff.toml` from a CI workflow to render a fresh changelog — e.g. to populate a GitHub Release body on tag push, separate from the `CHANGELOG.md` that `release.sh` committed locally. The config needs `typos` and URL env vars on the runner; get either wrong and the output looks plausibly correct but is silently broken.
 
 **Preconditions:**
 
-- `typos` available on the runner.
+- `typos` available on the runner, or git-cliff run with `--no-exec` (see step 3).
 - `FUGIT_REMOTE_BASE_URL` and `FUGIT_REMOTE_PLATFORM_URL` exported to the git-cliff step, except on GitHub Actions (see step 2).
 
 ### 1. `typos` must be on `$PATH`
 
-`cliff.toml`'s commit preprocessor runs `typos --write-changes -` against every commit message. If `typos` is missing, the preprocessor exits non-zero and **git-cliff silently drops the affected commits** — the rendered output keeps the version header but the body is empty.
+`cliff.toml`'s commit preprocessor runs `typos --write-changes -` against every commit message. If `typos` is missing (and `--no-exec` is not set), the preprocessor exits non-zero and **git-cliff silently drops the affected commits** — the rendered output keeps the version header but the body is empty.
 
 ```yaml
 - name: Install typos
@@ -326,7 +326,7 @@ You can run `git-cliff` against `fugit/configs/cliff.toml` from a CI workflow to
 
 ### 2. URL env vars outside GitHub Actions
 
-`cliff.toml`'s changelog postprocessors substitute `<REPO>` / `<REPO_PLATFORM_URL>` placeholders with real URLs via shell `sed`, using `FUGIT_REMOTE_BASE_URL` / `FUGIT_REMOTE_PLATFORM_URL`. When those are unset, they default to `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}` and `${GITHUB_SERVER_URL}`, which GitHub Actions sets on every runner. A GitHub workflow needs no extra env:
+`cliff.toml`'s body template builds links from `FUGIT_REMOTE_BASE_URL` / `FUGIT_REMOTE_PLATFORM_URL` with Tera `get_env`, so no shell command runs. When those are unset or empty, they default to `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}` and `${GITHUB_SERVER_URL}`, which GitHub Actions sets on every runner. A GitHub workflow needs no extra env:
 
 ```yaml
 - name: Generate changelog
@@ -347,11 +347,15 @@ Outside GitHub Actions (Gitea/Woodpecker, or a local `git-cliff` run without `re
 >     FUGIT_REMOTE_PLATFORM_URL: https://github.com
 > ```
 
-### 3. Do NOT pass `--no-exec` to git-cliff
+### 3. `--no-exec` skips only the typos spell-fix
 
-`--no-exec` disables ALL `replace_command` directives at once — both the postprocessors above AND the typos preprocessor. With `--no-exec` you get literal `<REPO>` strings in the output, AND (if you later remove it) empty bodies until typos is installed. Local `release.sh` invokes git-cliff without `--no-exec`; CI workflows should mirror that.
+`--no-exec` disables every `replace_command`. In `cliff.toml` that is only the typos preprocessor: commits are kept with their original spelling, and links render as usual. Use it when the runner has no `typos`.
 
-> **Pitfall:** All three failures above produce plausible-looking output. Eyeball one full rendered changelog after wiring CI for the first time.
+> **Pitfall:** `cliff.toml` in fugit <= v0.3.2 fills links via `sed` postprocessors, so `--no-exec` leaves literal placeholders: every link in v0.2.0 to v0.3.2 (`<REPO>/commit/<sha>`), issue links only in v0.1.x (`<REPO>/issues/<n>`). Callers pinned to those tags must run git-cliff without `--no-exec`, with `typos` installed.
+
+> **Pitfall:** The issue-link preprocessor writes `<REPO>` into commit messages, and `print_commit` in the body template resolves it. A custom template (`--body`, `GIT_CLIFF_TEMPLATE`) that prints `commit.message` must apply the same `replace(from="<REPO>", to=...)`.
+
+> **Pitfall:** Steps 1 and 2 fail with plausible-looking output. Eyeball one full rendered changelog after wiring CI for the first time.
 
 ---
 
@@ -400,7 +404,8 @@ Trigger: `git push origin <tag>` after `release.sh` finishes. Woodpecker picks u
 | Symptom | Cause | Fix |
 |---|---|---|
 | `git-cliff` deserializer panic (Gitea path) | `GITEA_TOKEN` not exported; unauthenticated API returns null where sequences expected | `export GITEA_TOKEN=<token>` in your shell |
-| Rendered changelog has version header but empty body | `typos` missing on `$PATH`; commit preprocessor exits non-zero and git-cliff silently drops commits | Install `typos` (locally and in CI) |
+| Rendered changelog has version header but empty body | `typos` missing on `$PATH`; commit preprocessor exits non-zero and git-cliff silently drops commits | Install `typos` (locally and in CI), or pass `--no-exec` to skip the spell-fix |
+| Rendered links are literal `<REPO>/...` / `<REPO_PLATFORM_URL>/<user>` | git-cliff run with `--no-exec` against fugit <= v0.3.2, or a custom template printing `commit.message` without resolving `<REPO>` | Bump fugit, or drop `--no-exec` and install `typos`; in custom templates, see [step 3](#3---no-exec-skips-only-the-typos-spell-fix) |
 | Rendered changelog links have no host (`/commit/<sha>`) or no repo (`https://github.com//commit/<sha>`) | `FUGIT_REMOTE_BASE_URL` / `FUGIT_REMOTE_PLATFORM_URL` not exported, outside GitHub Actions or with fugit <= v0.3.1 | Export both env vars to the git-cliff step |
 | Released tag points at old version of `Chart.yaml` / `pyproject.toml` / etc. that the hook should have bumped | `release_custom_hook` mutated files but didn't `git add` them | Add `git add <file>` inside the hook |
 | `helm-update-snapshots.sh` aborts with `SCRIPT_DIR: error` | Wrapper assigned `SCRIPT_DIR` but did not `export` it | Add `export SCRIPT_DIR` in the wrapper |
