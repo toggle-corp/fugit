@@ -1,14 +1,20 @@
 # Changelog
 
-## [v0.3.2](https://github.com/toggle-corp/fugit/compare/v0.3.1..v0.3.2) - 2026-12-02
+## [v0.3.3](https://github.com/toggle-corp/fugit/compare/v0.3.1..v0.3.3) - 2026-12-03
 ### Changes:
 
 #### 🐛 Bug Fixes
 
 - *(ci)* Render release notes with fugit cliff config ([#5](https://github.com/toggle-corp/fugit/issues/5)) - ([12e13ad](https://github.com/toggle-corp/fugit/commit/12e13ad592888f189ff4252a0b8d2edc0b73449e))
+- *(cliff)* Keep commits when typos cannot fix a message ([#8](https://github.com/toggle-corp/fugit/issues/8)) - ([1f0965c](https://github.com/toggle-corp/fugit/commit/1f0965cd70700f4fc128f8a83822825e70bd395c))
+- *(cliff)* Resolve changelog URLs without replace_command ([#7](https://github.com/toggle-corp/fugit/issues/7)) - ([f48a413](https://github.com/toggle-corp/fugit/commit/f48a4138652fc286c0344476486c692dbe110571))
+- *(helm)* Ignore blank lines and trailing whitespace in snapshot check ([#6](https://github.com/toggle-corp/fugit/issues/6)) - ([12c0cf8](https://github.com/toggle-corp/fugit/commit/12c0cf869748e08840128cf75c6e188a4b474ced))
 
-### 🍻 Pull Requests (1)
+### 🍻 Pull Requests (4)
 - (#5) [Fix(ci): render release notes with fugit cliff config](https://github.com/toggle-corp/fugit/pull/5)
+- (#6) [Fix(helm): ignore blank lines and trailing whitespace in snapshot check](https://github.com/toggle-corp/fugit/pull/6)
+- (#7) [Fix(cliff): resolve changelog URLs without replace_command](https://github.com/toggle-corp/fugit/pull/7)
+- (#8) [Fix(cliff): keep commits when typos cannot fix a message](https://github.com/toggle-corp/fugit/pull/8)
 
 
 ## [v0.3.1](https://github.com/toggle-corp/fugit/compare/v0.3.0..v0.3.1) - 2026-11-17
